@@ -1,0 +1,31 @@
+[project]
+name = "weather-chatbot"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Phung Chan Hung", email = "hungphung25121981@gmail.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "cachetools>=8.0.3",
+    "chromadb>=1.5.9",
+    "httpx>=0.29.0",
+    "langchain>=1.4.6",
+    "langchain-chroma>=1.1.0",
+    "langchain-cohere>=0.6.0",
+    "langchain-community>=0.4.2",
+    "langchain-google-genai>=4.4.2",
+    "langgraph>=1.2.16",
+    "pydantic-settings>=2.16.3",
+    "python-dotenv>=1.2.4",
+    "requests",
+    "tool>=0.8.0",
+]
+
+[project.scripts]
+weather-chatbot = "weather_chatbot:main"
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14.0"]
+build-backend = "uv_build"
