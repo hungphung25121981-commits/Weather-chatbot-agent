@@ -17,10 +17,12 @@ dependencies = [
     "langchain-community>=0.4.2",
     "langchain-google-genai>=4.4.2",
     "langgraph>=1.2.16",
+    "onnxruntime>=1.32.0",
     "pydantic-settings>=2.16.3",
     "python-dotenv>=1.2.4",
     "requests",
     "tool>=0.8.0",
+    "transformers>=5.27.0",
 ]
 
 [project.scripts]

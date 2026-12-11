@@ -1,6 +1,5 @@
 from functools import lru_cache
 from pathlib import Path
-from pydantic_core.core_schema import NoneSchema
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -19,7 +18,7 @@ class Settings(BaseSettings):
 
     small_model_name: str= "command-r7b-12-2024"
     large_model_name: str= "gemini-3.8-flash"
-    judge_model_name: str|None=None # opensource Jev
+    judge_model_name: str|None=None # opensource jev 
 
 
     small_model_api_key: str |None=None
@@ -34,7 +33,7 @@ class Settings(BaseSettings):
     weather_cache_maxsize: int = 128
 
 
-
+    guardrail_model_dir: Path = Path("models/guardrail_onnx")
     #Database nay tam thoi dung local (chroma)
 
     data_dir: Path = Path("data")

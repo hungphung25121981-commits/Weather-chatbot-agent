@@ -1,6 +1,4 @@
-﻿from tkinter import _WmAttributes
-from urllib.parse import _ResultMixinStr
-import httpx
+﻿import httpx
 from cachetools import TTLCache
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field 
@@ -13,22 +11,36 @@ geo_cache: TTLCache= TTLCache(maxsize=256,ttl=86400)
 weather_cache: TTLCache= TTLCache(maxsize=settings.weather_cache_maxsize,
                                   ttl=settings.weather_cache_ttl_sec)
 
-# theo quy ước chuẩn quốc tế 
-WMO_CODES: dict[int, str]={
+# theo quy ước chuẩn quốc tế (Open-Meteo WMO Weather interpretation codes)
+WMO_CODES: dict[int, str] = {
     0: "Trời quang",
     1: "Ít mây",
     2: "Có mây rải rác",
     3: "Nhiều mây",
-    45: "Có sương mù", 
+    45: "Có sương mù",
+    48: "Sương mù đóng băng",
     51: "Mưa phùn nhẹ",
+    53: "Mưa phùn vừa",
+    55: "Mưa phùn dày",
+    56: "Mưa phùn đóng băng nhẹ",
+    57: "Mưa phùn đóng băng dày",
     61: "Mưa nhỏ",
     63: "Mưa vừa",
     65: "Mưa to",
+    66: "Mưa đóng băng nhẹ",
+    67: "Mưa đóng băng nặng",
+    71: "Tuyết rơi nhẹ",
+    73: "Tuyết rơi vừa",
+    75: "Tuyết rơi dày",
+    77: "Mưa tuyết dạng hạt",
     80: "Mưa rào nhẹ",
-    81:"Mưa rào vừa",
+    81: "Mưa rào vừa",
     82: "Mưa rào rất to",
-    95: "Có Giông",
-    99:"Đông kèm mưa đá"
+    85: "Mưa tuyết nhẹ",
+    86: "Mưa tuyết dày",
+    95: "Có giông",
+    96: "Giông kèm mưa đá nhẹ",
+    99: "Giông kèm mưa đá",
 }
 
 async def resolve_ct(client: httpx.AsyncClient,city: str)-> tuple[float,float,str]|None:
@@ -52,7 +64,7 @@ async def resolve_ct(client: httpx.AsyncClient,city: str)-> tuple[float,float,st
 
 
 class CurrentWeatherInput(BaseModel):
-    city: str = Field(description="Tên thành phố không dấu hoặc tiếng Anh ví dụ: 'Ho Chi Minh City ")
+    city: str = Field(description="Tên thành phố không dấu hoặc tiếng Anh, ví dụ: 'Ho Chi Minh City'")
 
 class ForecastInput(BaseModel):
     city: str = Field(description="Tên thành phố, ví dụ: 'Da Nang', 'Hanoi'")
@@ -66,12 +78,12 @@ class ForecastInput(BaseModel):
 @tool("get_current_weather",args_schema=CurrentWeatherInput)
 async def get_current_weather(city: str)->str:
     """Lấy thông tin thời tiết hiện tại (nhiệt độ, độ ẩm, gió, tình trạng trời) của một thành phố."""
-    cache_key= f"current: {city.strip().lower()}"
+    cache_key = f"current:{city.strip().lower()}"
     if cache_key in weather_cache:
         return weather_cache[cache_key]
     
     try:
-        async with httpx.AsyncClient(timeout=settings.timeout_sec) as client:
+        async with httpx.AsyncClient(timeout=settings.weather_timeout_sec) as client:
             geo=await resolve_ct(client,city)
             if not geo:
                 return f"Không tìm thấy thành phố '{city}'. Hãy kiểm tra lại tên địa danh."
@@ -88,7 +100,7 @@ async def get_current_weather(city: str)->str:
             )
             res.raise_for_status()
             cur = res.json()["current"]
-            desc=WMO_CODES.get(cur["weather_code"], f"Mã thời tiết {cur["weather_code"]}")
+            desc = WMO_CODES.get(cur["weather_code"], f"Mã thời tiết {cur['weather_code']}")
             result = (
                 f"Thời tiết hiện tại tại {name}: {desc}, "
                 f"nhiệt độ {cur['temperature_2m']}°C (cảm giác như {cur['apparent_temperature']}°C), "
@@ -131,7 +143,8 @@ async def get_weather_forecast(city: str, days: int = 3) -> str:
 
             lines = [f"Dự báo thời tiết {days} ngày tới tại {name}:"]
             for i in range(len(daily["time"])):
-                desc = WMO_CODES.get(daily["weather_code"][i], "Không rõ")
+                code = daily["weather_code"][i]
+                desc = WMO_CODES.get(code, f"Mã thời tiết {code}")
                 lines.append(
                     f"- {daily['time'][i]}: {desc}, "
                     f"{daily['temperature_2m_min'][i]}°C – {daily['temperature_2m_max'][i]}°C, "
