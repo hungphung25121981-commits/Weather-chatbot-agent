@@ -1,22 +1,10 @@
 import asyncio
 import uuid
-from typing import Any
 
 from langchain_core.messages import HumanMessage
 
 from weather_chatbot.agent import build_weather_agent
-
-
-def _format_content(content: Any) -> str:
-    if isinstance(content, str):
-        return content
-    if isinstance(content, list):
-        parts = [
-            part.get("text", "") if isinstance(part, dict) else str(part)
-            for part in content
-        ]
-        return "\n".join(p for p in parts if p)
-    return str(content)
+from weather_chatbot.utils import extract_content_text
 
 
 async def _chat_loop() -> None:
@@ -51,7 +39,7 @@ async def _chat_loop() -> None:
                 {"messages": [HumanMessage(content=user_input)]},
                 config=config,
             )
-            reply = _format_content(result["messages"][-1].content)
+            reply = extract_content_text(result["messages"][-1].content)
             print(f"\nBot: {reply}")
         except Exception as exc:
             print(f"\n[Lỗi] {type(exc).__name__}: {exc}")

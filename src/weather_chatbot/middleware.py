@@ -24,6 +24,7 @@ from langgraph.types import Command
 from transformers import AutoTokenizer
 
 from weather_chatbot.config import get_settings
+from weather_chatbot.utils import extract_message_text
 
 
 class WeatherAgentState(AgentState):
@@ -34,25 +35,12 @@ class WeatherAgentState(AgentState):
     memory_context: NotRequired[Annotated[str, UntrackedValue, PrivateStateAttr]]
 
 
-def _extract_message_text(message: Any) -> str:
-    content = getattr(message, "content", "")
-    if isinstance(content, str):
-        return content
-    if isinstance(content, list):
-        parts = [
-            part.get("text", "") if isinstance(part, dict) else str(part)
-            for part in content
-        ]
-        return "\n".join(p for p in parts if p)
-    return str(content)
-
-
 def _get_last_user_text(messages: list[Any]) -> str:
     for msg in reversed(messages):
         if isinstance(msg, HumanMessage):
-            return _extract_message_text(msg)
+            return extract_message_text(msg)
     if messages:
-        return _extract_message_text(messages[-1])
+        return extract_message_text(messages[-1])
     return ""
 
 
@@ -140,10 +128,16 @@ class DynamicRoutingMiddleware(AgentMiddleware):
             cost = 1
 
         if is_complex:
-            role_prompt = "Bạn là chuyên gia khí tượng. Phân tích từng bước chi tiết."
+            role_prompt = (
+                "Bạn là chuyên gia khí tượng. Phân tích từng bước chi tiết cho người dùng, "
+                "không tự thuật tên tool hay quá trình gọi tool."
+            )
             selected_model = self.large_model
         else:
-            role_prompt = "Bạn là trợ lý thời tiết. Trả lời ngắn gọn trong 2-3 câu."
+            role_prompt = (
+                "Bạn là trợ lý thời tiết. Dùng các tool được cung cấp khi cần số liệu thực tế, "
+                "chỉ trả lời kết quả rõ ràng và súc tích cho người dùng (không nhắc tên tool hay kế hoạch gọi tool)."
+            )
             selected_model = self.small_model
 
         existing_system = request.system_prompt
@@ -209,11 +203,34 @@ class TelemetryMiddleware(AgentMiddleware):
 class MemoryMiddleware(AgentMiddleware):
     state_schema = WeatherAgentState
 
-    def __init__(self, persist_dir: str, collection_name: str = "weather_user_memory"):
+    def __init__(
+        self,
+        persist_dir: str,
+        collection_name: str = "weather_user_memory",
+        warmup: bool = True,
+    ):
         super().__init__()
+        self._bg_tasks: set[asyncio.Task[Any]] = set()
         self.col = chromadb.PersistentClient(path=persist_dir).get_or_create_collection(
             name=collection_name
         )
+        if warmup:
+            self._warmup_embedding()
+
+    def _warmup_embedding(self) -> None:
+        embed_fn = getattr(self.col, "_embedding_function", None)
+        if callable(embed_fn):
+            try:
+                embed_fn(["warmup"])
+            except Exception as exc:
+                print(f"[MemoryMiddleware] Embedding warmup skipped: {exc}")
+
+    def _on_bg_task_done(self, task: asyncio.Task[Any]) -> None:
+        self._bg_tasks.discard(task)
+        if not task.cancelled():
+            exc = task.exception()
+            if exc is not None:
+                print(f"[MemoryMiddleware] Background memory save failed: {exc}")
 
     async def abefore_agent(
         self, state: WeatherAgentState, runtime: Runtime
@@ -261,9 +278,9 @@ class MemoryMiddleware(AgentMiddleware):
         ai_text = ""
         for msg in reversed(state["messages"]):
             if isinstance(msg, AIMessage) and not ai_text:
-                ai_text = _extract_message_text(msg)
+                ai_text = extract_message_text(msg)
             elif isinstance(msg, HumanMessage):
-                user_text = _extract_message_text(msg)
+                user_text = extract_message_text(msg)
                 break
 
         if user_text and ai_text:
@@ -272,10 +289,15 @@ class MemoryMiddleware(AgentMiddleware):
             doc = user_text or ai_text
 
         if doc:
-            await asyncio.to_thread(
-                self.col.add,
-                ids=[f"{user_id}_{uuid.uuid4().hex[:8]}"],
-                documents=[doc],
-                metadatas=[{"user_id": user_id}],
+            doc_id = f"{user_id}_{uuid.uuid4().hex[:8]}"
+            task = asyncio.create_task(
+                asyncio.to_thread(
+                    self.col.add,
+                    ids=[doc_id],
+                    documents=[doc],
+                    metadatas=[{"user_id": user_id}],
+                )
             )
+            self._bg_tasks.add(task)
+            task.add_done_callback(self._on_bg_task_done)
         return None

@@ -10,23 +10,30 @@ requires-python = ">=3.13"
 dependencies = [
     "cachetools>=8.0.3",
     "chromadb>=1.5.9",
+    "fastapi>=0.115.0",
     "httpx>=0.29.0",
     "langchain>=1.4.6",
     "langchain-chroma>=1.1.0",
     "langchain-cohere>=0.6.0",
     "langchain-community>=0.4.2",
     "langchain-google-genai>=4.4.2",
+    "langchain-openai>=0.3.0",
     "langgraph>=1.2.16",
+    "llama-cpp-python>=0.3.38",
     "onnxruntime>=1.32.0",
     "pydantic-settings>=2.16.3",
     "python-dotenv>=1.2.4",
     "requests",
+    "sse-starlette>=1.6.1",
+    "starlette-context>=0.3.6,<0.4",
     "tool>=0.8.0",
     "transformers>=5.27.0",
+    "uvicorn>=0.30.0",
 ]
 
 [project.scripts]
 weather-chatbot = "weather_chatbot:main"
+weather-chatbot-api = "weather_chatbot.app:main"
 
 [build-system]
 requires = ["uv_build>=0.13.5,<0.14.0"]
